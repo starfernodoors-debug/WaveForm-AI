@@ -432,21 +432,59 @@ export default function App() {
       }
       if (current === 'THINKING') {
         const midline = h / 2;
-        const points = neurons.map((neuron) => ({ x: neuron.x * w, y: midline + Math.sin(frame * 0.035 + neuron.phase) * 5 }));
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, midline);
-        ctx.lineTo(points[points.length - 1].x, midline);
-        ctx.strokeStyle = 'rgba(181,138,255,.28)'; ctx.lineWidth = 1; ctx.shadowColor = color; ctx.shadowBlur = 10; ctx.stroke();
-        ctx.shadowBlur = 0;
-        const pulse = (frame * 0.009) % 1;
-        const pulseX = w * (0.12 + pulse * 0.76);
-        ctx.beginPath(); ctx.arc(pulseX, midline, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#e2ccff'; ctx.shadowColor = color; ctx.shadowBlur = 20; ctx.fill();
-        points.forEach(({ x, y }, i) => {
-          const activation = (Math.sin(frame * 0.045 + neurons[i].phase) + 1) / 2;
-          const radius = 1.4 + activation * 2.2;
-          ctx.beginPath(); ctx.arc(x, y, radius + 3, 0, Math.PI * 2); ctx.fillStyle = `rgba(181,138,255,${activation * 0.12})`; ctx.fill();
-          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fillStyle = `rgba(227,207,255,${0.45 + activation * 0.55})`; ctx.shadowColor = color; ctx.shadowBlur = 8 + activation * 12; ctx.fill();
+        const pulses = [
+          { position: (frame * 0.006) % 1 },
+          { position: 1 - ((frame * 0.004 + 0.38) % 1) },
+        ];
+        const points = neurons.map((neuron) => {
+          const pulseEnergy = pulses.reduce((energy, pulse) => {
+            const distance = Math.abs(neuron.x - (0.12 + pulse.position * 0.76));
+            return Math.max(energy, Math.exp(-distance * 24));
+          }, 0);
+          const wave = Math.sin(frame * 0.035 - neuron.x * 13 + neuron.phase * 0.18);
+          return { x: neuron.x * w, y: midline + wave * (3 + pulseEnergy * 8), energy: pulseEnergy };
         });
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length - 1; i += 1) {
+          const midpoint = (points[i].x + points[i + 1].x) / 2;
+          ctx.quadraticCurveTo(points[i].x, points[i].y, midpoint, (points[i].y + points[i + 1].y) / 2);
+        }
+        ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y);
+        ctx.strokeStyle = 'rgba(181,138,255,.24)'; ctx.lineWidth = 1.2; ctx.shadowColor = color; ctx.shadowBlur = 10; ctx.stroke();
+        ctx.strokeStyle = 'rgba(226,204,255,.48)'; ctx.lineWidth = 0.7; ctx.shadowBlur = 4; ctx.stroke();
+        ctx.shadowBlur = 0;
+        pulses.forEach((pulse, pulseIndex) => {
+          const pulseX = w * (0.12 + pulse.position * 0.76);
+          const pulseY = midline + Math.sin(frame * 0.035 - pulse.position * 0.76 * 13) * 7;
+          const pulseRadius = 2.1 + (Math.sin(frame * 0.12 + pulseIndex) + 1) * 0.75;
+          ctx.beginPath(); ctx.arc(pulseX, pulseY, pulseRadius + 5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(181,138,255,.13)'; ctx.fill();
+          ctx.beginPath(); ctx.arc(pulseX, pulseY, pulseRadius, 0, Math.PI * 2); ctx.fillStyle = '#f0e5ff'; ctx.shadowColor = color; ctx.shadowBlur = 18; ctx.fill();
+        });
+        points.forEach(({ x, y, energy }, i) => {
+          const idle = (Math.sin(frame * 0.045 + neurons[i].phase) + 1) / 2;
+          const activation = Math.max(idle * 0.35, energy);
+          const radius = 1.2 + activation * 2.8;
+          ctx.beginPath(); ctx.arc(x, y, radius + 4 + energy * 3, 0, Math.PI * 2); ctx.fillStyle = `rgba(181,138,255,${0.035 + activation * 0.12})`; ctx.fill();
+          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fillStyle = `rgba(235,220,255,${0.42 + activation * 0.58})`; ctx.shadowColor = color; ctx.shadowBlur = 5 + activation * 16; ctx.fill();
+        });
+        const particleCount = 72;
+        for (let i = 0; i < particleCount; i += 1) {
+          const speed = 0.0017 + (i % 11) * 0.00019;
+          const offset = (i * 0.61803398875) % 1;
+          const position = (offset + frame * speed) % 1;
+          const x = w * (0.12 + position * 0.76);
+          const y = midline + Math.sin(frame * 0.035 - position * 0.76 * 13) * 7;
+          const size = i % 9 === 0 ? 2.5 : 1 + ((i * 7) % 5) * 0.25;
+          const trailLength = 9 + (i % 6) * 4;
+          const trail = ctx.createLinearGradient(x - trailLength, y, x, y);
+          trail.addColorStop(0, 'rgba(181,138,255,0)');
+          trail.addColorStop(0.65, 'rgba(181,138,255,.12)');
+          trail.addColorStop(1, i % 9 === 0 ? 'rgba(240,229,255,.82)' : 'rgba(210,186,255,.58)');
+          ctx.beginPath(); ctx.moveTo(x - trailLength, y); ctx.lineTo(x, y); ctx.strokeStyle = trail; ctx.lineWidth = size; ctx.lineCap = 'round'; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, size + (i % 9 === 0 ? 4 : 2), 0, Math.PI * 2); ctx.fillStyle = `rgba(181,138,255,${i % 9 === 0 ? '.13' : '.055'})`; ctx.fill();
+          ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fillStyle = i % 9 === 0 ? '#fff5ff' : '#ddcaff'; ctx.shadowColor = color; ctx.shadowBlur = i % 9 === 0 ? 17 : 9; ctx.fill();
+        }
         ctx.shadowBlur = 0;
       } else if (current === 'LISTENING' || current === 'TALKING' || current === 'INTERRUPTED') {
         const analyser = current === 'LISTENING' ? mutedRef.current ? null : micAnalyserRef.current : audioAnalyserRef.current;
